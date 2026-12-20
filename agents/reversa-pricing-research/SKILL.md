@@ -47,6 +47,7 @@ Antes de qualquer pergunta, descubra qual ferramenta de busca existe na sessao a
 | Codex | busca web nativa do Codex | leitura de URL do Codex |
 | Gemini CLI | `google_web_search` | `web_fetch` |
 | Cursor | `@web` | abrir URL pelo `@web` |
+| Pi | `reversa_web_search` | `reversa_web_fetch` |
 
 Como detectar: verifique a lista de ferramentas disponiveis no contexto atual. Se uma delas e a ferramenta de busca do engine (ou um nome equivalente que faca busca na web), ela esta disponivel. Se a ferramenta aparecer como adiada (deferred), carregue-a antes de usar, pelo mecanismo do engine. Ferramenta de leitura de pagina sem busca nao conta como busca: ela serve para abrir a URL encontrada e confirmar o numero.
 

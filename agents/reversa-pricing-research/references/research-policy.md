@@ -17,6 +17,7 @@ O resultado da pesquisa e referencia de mercado, nao recomendacao de preco. Font
 | Codex | busca web nativa do Codex | leitura de URL do Codex | a sessao expoe uma ferramenta de busca na web; se o ambiente estiver sem rede, ela nao aparece ou falha |
 | Gemini CLI | `google_web_search` | `web_fetch` | aparece na lista de ferramentas da sessao |
 | Cursor | `@web` | abrir URL pelo proprio `@web` | o contexto aceita a mencao `@web` |
+| Pi | `reversa_web_search` (pacote Reversa para o pi) | `reversa_web_fetch` | aparece na lista de ferramentas da sessao; ausente quando o pi roda com `--reversa-no-web` ou sem o pacote |
 | Outro engine | qualquer ferramenta cuja funcao seja buscar na web | qualquer ferramenta que abra URL | verificar a lista de ferramentas; nome diferente nao importa, a funcao importa |
 
 Regras:
