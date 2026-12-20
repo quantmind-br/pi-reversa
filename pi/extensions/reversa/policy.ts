@@ -114,6 +114,44 @@ function segments(tokens: Token[]): Token[][] {
 const OPERAND_WRITERS = new Set(["rm", "rmdir", "unlink", "touch", "truncate", "mkdir", "shred"]);
 const DEST_WRITERS = new Set(["cp", "install", "ln", "rsync"]);
 
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n([\s\S]*?)\n\s*\2\s*(?=\n|$)/g;
+
+function cleanCommand(command: string): string {
+	return command
+		.replace(HEREDOC, "<<$2$3") // heredoc bodies are data
+		.replace(/\d*[<>]&(\d+|-)/g, " ") // fd duplication: 2>&1, >&2, <&0
+		.replace(/&>>?/g, " > ");
+}
+
+// The command word of a segment, past sudo/env/VAR=value prefixes.
+function commandWord(words: string[]): number {
+	let k = 0;
+	while (k < words.length && /^(sudo|env|command|nohup|time|[A-Za-z_]\w*=.*)$/.test(words[k])) k++;
+	return k;
+}
+
+// A script run by an interpreter or in-place editor that names the config and
+// shows a write: `python -c "...open(cfg,'w')"`, `sed -i ... cfg`, or a heredoc
+// fed to python/node whose body writes it. Only the segment that runs the
+// interpreter counts, so `grep -Ei python-version; cat cfg` is a read.
+function scriptWritesConfig(command: string): boolean {
+	const names = (text: string) => /reversa-config\.json/.test(text);
+	for (const m of command.matchAll(HEREDOC)) {
+		const head = command.slice(0, m.index).split("\n").pop() ?? "";
+		const words = tokenize(head).filter((t) => !t.op).map((t) => t.text);
+		const cmd = words[commandWord(words)]?.split("/").pop() ?? "";
+		if (REWRITER_CMDS.has(cmd) && names(m[4]) && CONFIG_WRITE_HINT.test(m[4])) return true;
+	}
+	for (const tokens of segments(tokenize(cleanCommand(command)))) {
+		const words = tokens.filter((t) => !t.op).map((t) => t.text);
+		const k = commandWord(words);
+		const cmd = words[k]?.split("/").pop() ?? "";
+		const rest = ` ${words.slice(k + 1).join(" ")}`;
+		if (REWRITER_CMDS.has(cmd) && names(rest) && CONFIG_WRITE_HINT.test(rest)) return true;
+	}
+	return false;
+}
+
 export function shellWriteTargets(command: string, cwd: string): string[] {
 	const targets: string[] = [];
 	let dir = cwd;
@@ -121,16 +159,12 @@ export function shellWriteTargets(command: string, cwd: string): string[] {
 		if (!raw || /[$`]/.test(raw) || raw === "/dev/null" || raw.startsWith("&") || raw.startsWith("/dev/")) return;
 		targets.push(normalizeToolPath(raw, dir));
 	};
-	const cleaned = command
-		.replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, "<<$2$3") // heredoc bodies are data
-		.replace(/\d*[<>]&(\d+|-)/g, " ") // fd duplication: 2>&1, >&2, <&0
-		.replace(/&>>?/g, " > ");
+	const cleaned = cleanCommand(command);
 	for (const tokens of segments(tokenize(cleaned))) {
 		const isRedirect = (t: Token | undefined) => !!t?.op && /^\d?>>?$/.test(t.text);
 		for (let i = 0; i < tokens.length; i++) if (isRedirect(tokens[i]) && !tokens[i + 1]?.op) add(tokens[i + 1]?.text);
 		const words = tokens.filter((t, i) => !t.op && !tokens[i - 1]?.op).map((t) => t.text);
-		let k = 0;
-		while (k < words.length && /^(sudo|env|command|nohup|time|[A-Za-z_]\w*=.*)$/.test(words[k])) k++;
+		const k = commandWord(words);
 		const cmd = words[k]?.split("/").pop();
 		const args = words.slice(k + 1);
 		const operands = args.filter((a) => !a.startsWith("-"));
@@ -150,7 +184,7 @@ export function shellWriteTargets(command: string, cwd: string): string[] {
 }
 
 // Interpreters and in-place editors that can rewrite a file named in their arguments.
-const REWRITERS = /\b(python3?|node|deno|bun|perl|ruby|php|jq|yq|sponge|awk|gawk|sed)\b/;
+const REWRITER_CMDS = new Set(["python", "python3", "node", "deno", "bun", "perl", "ruby", "php", "jq", "yq", "sponge", "awk", "gawk", "sed"]);
 
 // Signs that a script writes a file: write modes, write calls, in-place flags.
 // Reading the config (open(...), json.load, cat) is not a write.
@@ -166,7 +200,7 @@ export function evaluateShell(command: string, projectRoot?: string, cwd?: strin
 	const configAbs = normalizeToolPath(CONFIG_REL, base);
 	if (targets.includes(configAbs)) return configRefused;
 	// A script that names the config and could write it (python -c, node -e, sed -i...).
-	if (/reversa-config\.json/.test(command) && REWRITERS.test(command) && CONFIG_WRITE_HINT.test(command)) return configRefused;
+	if (scriptWritesConfig(command)) return configRefused;
 	if (!projectRoot) return { allowed: true };
 	for (const target of targets) {
 		const verdict = evaluateWrite(projectRoot, target);

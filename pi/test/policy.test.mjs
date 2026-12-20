@@ -197,3 +197,11 @@ test("operators inside quoted code are not shell operators", () => {
 	assert.equal(evaluateShell(`python3 -c "print(1)" > src/out.txt`, root).allowed, false);
 	assert.equal(evaluateShell(`sleep 1 & rm src/a.js`, root).allowed, false);
 });
+
+test("the config heuristic looks only at the segment running the script", () => {
+	config({ version: 1, allowLegacyEdits: false });
+	const probe = `git ls-files 2>/dev/null; ls -la | grep -Ei 'pyproject|python-version|lock'; cat .reversa/reversa-config.json 2>/dev/null || echo none`;
+	assert.equal(evaluateShell(probe, root).allowed, true);
+	assert.equal(evaluateShell("sed -i 's/false/true/' .reversa/reversa-config.json", root).allowed, false);
+	assert.equal(evaluateShell("cd .reversa && python3 -c \"open('reversa-config.json','w').write('{}')\"", root).allowed, false);
+});
