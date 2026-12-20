@@ -67,6 +67,8 @@ The gate applies only in projects that have `.reversa/`. `pi --reversa-no-gate` 
 
 `npx reversa install` also lists **Pi** as an engine. That route copies the skills into `.agents/skills/` (which pi reads natively) and writes `AGENTS.md`; activation is then `reversa` or `/skill:reversa`, without the commands, tools and gate described above.
 
+See [PARITY.md](PARITY.md) for how each Reversa feature maps to pi and how it was checked.
+
 ## Development
 
 ```bash
