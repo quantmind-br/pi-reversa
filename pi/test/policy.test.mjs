@@ -1,0 +1,131 @@
+// Unit tests of the legacy-edit gate (pi/extensions/reversa/policy.ts).
+//   node --test pi/test/*.test.mjs   (Node 22.18+ / 23.6+ strips the TypeScript types)
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { evaluateShell, evaluateWrite, globToRegex, mutatingToolPaths, normalizeToolPath } from "../extensions/reversa/policy.ts";
+import { inheritedArgs } from "../extensions/reversa/tools/subagent-args.ts";
+
+const root = mkdtempSync(join(tmpdir(), "reversa-policy-"));
+mkdirSync(join(root, ".reversa"), { recursive: true });
+writeFileSync(join(root, ".reversa", "state.json"), JSON.stringify({ output_folder: "specs_out", forward_folder: "fw" }));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+const config = (value) => writeFileSync(join(root, ".reversa", "reversa-config.json"), typeof value === "string" ? value : JSON.stringify(value));
+const at = (rel) => join(root, rel);
+
+test("globs: * stays in one segment, ** crosses segments, ? is one char", () => {
+	assert.ok(globToRegex("src/*.js").test("src/a.js"));
+	assert.ok(!globToRegex("src/*.js").test("src/x/a.js"));
+	assert.ok(globToRegex("src/**").test("src/x/y/a.js"));
+	assert.ok(globToRegex("src/**/*.ts").test("src/x/a.ts"));
+	assert.ok(globToRegex("a?.md").test("ab.md"));
+	assert.ok(!globToRegex("a?.md").test("a/.md"));
+	assert.ok(!globToRegex("src.js").test("srcxjs"));
+});
+
+test("missing config blocks legacy writes, Reversa folders stay writable", () => {
+	rmSync(join(root, ".reversa", "reversa-config.json"), { force: true });
+	assert.equal(evaluateWrite(root, at("src/a.js")).allowed, false);
+	assert.match(evaluateWrite(root, at("src/a.js")).reason, /ausente/);
+	for (const rel of [".reversa/plan.md", "specs_out/x.md", "fw/001/requirements.md", "_reversa_docs/i.html", "_reversa_bugs/b.md", "_reversa_refactor/r.md"]) {
+		assert.equal(evaluateWrite(root, at(rel)).allowed, true, rel);
+	}
+	assert.equal(evaluateWrite(root, at("_reversa_sdd/x.md")).allowed, false, "default output folder is not writable when state names another one");
+});
+
+test("the config file itself is never writable by the agent", () => {
+	config({ version: 1, allowLegacyEdits: true, allowedPaths: [] });
+	assert.equal(evaluateWrite(root, at(".reversa/reversa-config.json")).allowed, false);
+});
+
+test("invalid JSON and wrong types fail closed", () => {
+	config("{ not json");
+	assert.match(evaluateWrite(root, at("src/a.js")).reason, /inválido/);
+	config({ allowLegacyEdits: "yes" });
+	assert.match(evaluateWrite(root, at("src/a.js")).reason, /tipo inválido/);
+});
+
+test("allowedPaths restricts, empty list frees everything, bad patterns are ignored", () => {
+	config({ version: 1, allowLegacyEdits: true, allowedPaths: ["src/**", "/etc/**", "../x/**"] });
+	assert.equal(evaluateWrite(root, at("src/deep/a.js")).allowed, true);
+	assert.equal(evaluateWrite(root, at("lib/a.js")).allowed, false);
+	config({ version: 1, allowLegacyEdits: true, allowedPaths: ["/abs/**", "../up"] });
+	assert.match(evaluateWrite(root, at("src/a.js")).reason, /inválidos/);
+	config({ version: 1, allowLegacyEdits: true });
+	assert.equal(evaluateWrite(root, at("anything/at/all.txt")).allowed, true);
+});
+
+test("paths outside the project are outside the policy", () => {
+	config({ version: 1, allowLegacyEdits: false });
+	assert.equal(evaluateWrite(root, join(tmpdir(), "elsewhere.txt")).allowed, true);
+	assert.equal(evaluateWrite(root, normalizeToolPath("src/../../outside.txt", root)).allowed, true);
+	assert.equal(evaluateWrite(root, normalizeToolPath("@src/a.js", root)).allowed, false);
+});
+
+test("mutating tools are recognized, including patch text", () => {
+	assert.deepEqual(mutatingToolPaths("write", { path: "a" }), ["a"]);
+	assert.deepEqual(mutatingToolPaths("edit", { path: "b", edits: [] }), ["b"]);
+	assert.equal(mutatingToolPaths("read", { path: "a" }), undefined);
+	assert.equal(mutatingToolPaths("grep", { pattern: "x" }), undefined);
+	assert.deepEqual(mutatingToolPaths("apply_patch", { input: "*** Begin Patch\n*** Update File: src/a.js\n@@\n-x\n+y\n*** End Patch" }), ["src/a.js"]);
+	assert.deepEqual(mutatingToolPaths("multi_edit", { file_path: "c" }), ["c"]);
+});
+
+test("shell commands that rewrite the config are blocked, others pass", () => {
+	assert.equal(evaluateShell("cat .reversa/reversa-config.json").allowed, true);
+	assert.equal(evaluateShell("echo '{}' > .reversa/reversa-config.json").allowed, false);
+	assert.equal(evaluateShell("sed -i 's/false/true/' .reversa/reversa-config.json").allowed, false);
+	assert.equal(evaluateShell("rm -rf build").allowed, true);
+});
+
+test("sub-agents inherit the parent's extension and trust flags", () => {
+	assert.deepEqual(inheritedArgs(["--mode", "rpc", "-ne", "-e", "/abs/ext.ts", "--model", "x/y", "--extension=/abs/b", "-na", "hello"]), ["-ne", "-e", "/abs/ext.ts", "--extension", "/abs/b", "-na"]);
+	assert.deepEqual(inheritedArgs(["-p", "--", "-e", "x"]), []);
+});
+
+test("web parsing: DuckDuckGo results and HTML to text", async () => {
+	const { parseDuckDuckGo, htmlToText } = await import("../extensions/reversa/tools/web-parse.ts");
+	const html = '<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%3Fx%3D1&amp;rut=z">Ex &amp; <b>A</b></a><a class="result__snippet" href="#">Snip <b>one</b></a>'
+		+ '<a class="result__a" href="https://duckduckgo.com/y.js?ad=1">Ad</a>';
+	assert.deepEqual(parseDuckDuckGo(html), [{ title: "Ex & A", url: "https://example.com/a?x=1", snippet: "Snip one" }]);
+	assert.equal(htmlToText("<html><head><title>t</title></head><body><script>x()</script><p>Olá&nbsp;mundo</p><ul><li>um</li></ul></body></html>"), "Olá mundo\n- um");
+});
+
+test("shell commands are judged by the files they plainly write", async () => {
+	const { shellWriteTargets } = await import("../extensions/reversa/policy.ts");
+	config({ version: 1, allowLegacyEdits: false });
+	const t = (c) => shellWriteTargets(c, root).map((p) => p.slice(root.length + 1));
+	assert.deepEqual(t("echo hi > src/a.js 2>/dev/null"), ["src/a.js"]);
+	assert.deepEqual(t("cat x | tee -a out.log specs_out/y.md"), ["out.log", "specs_out/y.md"]);
+	assert.deepEqual(t("sed -i 's/a/b/' src/a.js src/b.js"), ["src/a.js", "src/b.js"]);
+	assert.deepEqual(t("cd src && rm -rf old && touch new.txt"), ["src/old", "src/new.txt"]);
+	assert.deepEqual(t("cp a.txt specs_out/a.txt; mv b c"), ["specs_out/a.txt", "b", "c"]);
+	assert.deepEqual(t("ls -la; cat src/a.js; grep -r x ."), []);
+	assert.equal(evaluateShell("echo x > src/a.js", root).allowed, false);
+	assert.equal(evaluateShell("echo x >> specs_out/notes.md", root).allowed, true);
+	assert.equal(evaluateShell("rm -rf src", root).allowed, false);
+	assert.equal(evaluateShell("npm test && git status", root).allowed, true);
+	config({ version: 1, allowLegacyEdits: true, allowedPaths: ["src/**"] });
+	assert.equal(evaluateShell("echo x > src/a.js", root).allowed, true);
+	assert.equal(evaluateShell("echo x > lib/a.js", root).allowed, false);
+});
+
+test("read-only shell commands are never blocked", async () => {
+	config({ version: 1, allowLegacyEdits: false });
+	for (const c of [
+		"ls -la .reversa 2>&1",
+		"cat .reversa/reversa-config.json 2>/dev/null || echo missing",
+		"find . -name '*.py' 2>/dev/null | head",
+		"git log --oneline -5 >&2",
+		"grep -rn reversa-config.json agents | head",
+		"cat > specs_out/plan.md <<'EOF'\nrm -rf src\necho x > src/a.js\nEOF",
+		"python3 -c 'import json;print(json.load(open(\".reversa/state.json\")))'",
+	]) assert.equal(evaluateShell(c, root).allowed, true, c);
+	assert.equal(evaluateShell("cat x > .reversa/reversa-config.json", root).allowed, false);
+	assert.equal(evaluateShell("python3 -c \"open('.reversa/reversa-config.json','w').write('{}')\"", root).allowed, false);
+	assert.equal(evaluateShell("cat > src/a.js <<EOF\nx\nEOF", root).allowed, false);
+	assert.equal(evaluateShell("echo x &> src/a.js", root).allowed, false);
+});
