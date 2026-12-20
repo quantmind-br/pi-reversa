@@ -1,7 +1,7 @@
 // Reversa for pi: the Reversa skills as slash commands, the CLI as pi
 // commands, the legacy-edit policy as a hard tool gate, and the engine
 // features the skills expect (interactive menu, sub-agents).
-import { existsSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { userInfo } from "node:os";
 import { basename, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -159,6 +159,19 @@ export default function reversa(pi: ExtensionAPI): void {
 
 	const shellSnapshots = new Map<string, { root: string; snap: Snapshot }>();
 
+	// Optional audit trail of the gate (REVERSA_GATE_LOG=<file>), shared by sub-agents.
+	const gateLog = (entry: Record<string, unknown>) => {
+		const file = process.env.REVERSA_GATE_LOG;
+		if (!file) return;
+		try {
+			appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), depth: Number(process.env[DEPTH_ENV] ?? 0), ...entry })}\n`);
+		} catch {}
+	};
+	const refuse = (tool: string, input: unknown, reason: string) => {
+		gateLog({ event: "blocked", tool, input, reason });
+		return { block: true, reason };
+	};
+
 	// Hard gate: the Claude Code PreToolUse hook, always on in pi.
 	pi.on("tool_call", (event, ctx) => {
 		if (!gateOn()) return;
@@ -166,7 +179,7 @@ export default function reversa(pi: ExtensionAPI): void {
 		if (!root) return;
 		if (isToolCallEventType("bash", event) || isToolCallEventType("powershell", event)) {
 			const verdict = evaluateShell(event.input.command, root, ctx.cwd);
-			if (!verdict.allowed) return { block: true, reason: verdict.reason };
+			if (!verdict.allowed) return refuse(event.toolName, event.input, verdict.reason);
 			try {
 				shellSnapshots.set(event.toolCallId, { root, snap: takeSnapshot(root) });
 			} catch {}
@@ -176,7 +189,7 @@ export default function reversa(pi: ExtensionAPI): void {
 		if (!paths) return;
 		for (const p of paths) {
 			const verdict = evaluateWrite(root, normalizeToolPath(p, ctx.cwd));
-			if (!verdict.allowed) return { block: true, reason: verdict.reason };
+			if (!verdict.allowed) return refuse(event.toolName, event.input, verdict.reason);
 		}
 	});
 
@@ -192,6 +205,7 @@ export default function reversa(pi: ExtensionAPI): void {
 			note = `[Reversa] Não foi possível conferir as escritas do comando: ${error instanceof Error ? error.message : String(error)}`;
 		}
 		if (!note) return;
+		gateLog({ event: "undone", tool: event.toolName, input: event.input, note });
 		return { content: [...event.content, { type: "text" as const, text: note }], isError: true };
 	});
 
