@@ -5,10 +5,10 @@ The Reversa npm package is also a [pi](https://pi.dev) package. Installed in pi,
 ## Install
 
 ```bash
-pi install npm:pi-reversa                    # user scope, every project
-pi install -l npm:pi-reversa                 # this project only (.pi/settings.json)
-pi install git:github.com/sandeco/reversa    # straight from the repository
-pi -e npm:pi-reversa                         # one run, nothing saved
+pi install npm:pi-reversa                            # user scope, every project
+pi install -l npm:pi-reversa                         # this project only (.pi/settings.json)
+pi install git:github.com/quantmind-br/pi-reversa    # straight from the repository
+pi -e npm:pi-reversa                                 # one run, nothing saved
 ```
 
 Then, inside the legacy project:

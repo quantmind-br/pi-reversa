@@ -3,6 +3,8 @@
 
 **Turn legacy systems into executable specifications for AI agents.**
 
+> **pi-reversa** is an independent fork of [sandeco/reversa](https://github.com/sandeco/reversa) that adds a native package for the [pi coding agent](https://github.com/earendil-works/pi): `pi install npm:pi-reversa`. Reversa, its agents and its method are the work of the upstream authors; this fork tracks upstream and keeps their license and credits. Details in [`pi/README.md`](pi/README.md).
+
 > 📄 **Paper:** [Reversa: A Reverse Documentation Engineering Framework for Converting Legacy Software into Operational Specifications for AI Agents](https://arxiv.org/abs/2605.18684) — Macedo & da Costa, May 2026.
 
 [![Reversa paper](https://raw.githubusercontent.com/sandeco/reversa/main/docs/img/reversa-paper.png)](https://arxiv.org/abs/2605.18684)

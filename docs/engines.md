@@ -98,7 +98,7 @@ Coding agent for the terminal. The entry file `CONVENTIONS.md` at the root is pa
 
 Terminal coding agent ([pi.dev](https://pi.dev)). Two routes:
 
-- **pi package (recommended):** `pi install npm:pi-reversa`, then `/reversa-install` and `/reversa` inside the project. The package serves every agent as a pi skill with its own slash command, turns the `npx reversa` commands into pi commands (`/reversa-install`, `/reversa-status`, `/reversa-update`, `/reversa-add-engine`, `/reversa-uninstall`, `/reversa-export-diagrams`), blocks writes the legacy-edit policy forbids before they run, and adds the `reversa_ask` (interactive menu) and `reversa_subagent` (isolated sub-agents) tools the skills expect. Details in [`pi/README.md`](https://github.com/sandeco/reversa/blob/main/pi/README.md).
+- **pi package (recommended):** `pi install npm:pi-reversa`, then `/reversa-install` and `/reversa` inside the project. The package serves every agent as a pi skill with its own slash command, turns the `npx reversa` commands into pi commands (`/reversa-install`, `/reversa-status`, `/reversa-update`, `/reversa-add-engine`, `/reversa-uninstall`, `/reversa-export-diagrams`), blocks writes the legacy-edit policy forbids before they run, and adds the `reversa_ask` (interactive menu) and `reversa_subagent` (isolated sub-agents) tools the skills expect. Details in [`pi/README.md`](https://github.com/quantmind-br/pi-reversa/blob/main/pi/README.md).
 - **CLI:** choose **Pi** in `npx reversa install`. The skills go to `.agents/skills/`, which pi reads natively, and `AGENTS.md` carries the rule. Activation is by name (`reversa`) or `/skill:reversa`, without the commands, tools and gate of the package.
 
 ---
