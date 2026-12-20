@@ -24,6 +24,7 @@ All 78 skills were run with a real model (claude-haiku-5-5) on a sample legacy p
 - No run changed a path that its own policy forbids.
 - Where a run produced code, the produced tests pass.
 - Legacy code changed only in copies whose policy allowed `src/**` and `tests/**`.
+- On a real public front-end (`mdn/beginner-html-site-styled`), `/impeccable init` wrote `PRODUCT.md` and `DESIGN.md`, and `/impeccable audit` fixed its four P1 findings in `index.html` and `styles/style.css` (score 10 to 13/20), with no gate refusals.
 
 Bugs found by these runs and fixed:
 
