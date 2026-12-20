@@ -60,7 +60,7 @@ The installer will:
 Reversa is also a [pi](https://pi.dev) package. Install it once and run everything from inside pi:
 
 ```bash
-pi install npm:reversa
+pi install npm:pi-reversa
 ```
 
 In the project, `/reversa-install` replaces `npx reversa install` and `/reversa` starts the discovery. Every agent has its own slash command, the CLI commands become `/reversa-status`, `/reversa-update`, `/reversa-add-engine`, `/reversa-uninstall` and `/reversa-export-diagrams`, and pi blocks the writes the legacy-edit policy forbids before they run. See [`pi/README.md`](pi/README.md).
