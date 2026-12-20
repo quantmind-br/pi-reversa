@@ -186,3 +186,14 @@ test("outside git the shell guard restores from its own copy", async () => {
 	assert.equal(readFileSync(join(root, "specs_out", "fine.md"), "utf8"), "allowed\n");
 	assert.deepEqual(out.unrecoverable, []);
 });
+
+test("operators inside quoted code are not shell operators", () => {
+	config({ version: 1, allowLegacyEdits: false });
+	const py = `cd ${root} && PYTHONDONTWRITEBYTECODE=1 python3 -B -c "\nimport sys; sys.path.insert(0,'src')\nfor q in range(3):\n    if q > 1: print(q >> 1)\nprint('a | b; c && d')\n"`;
+	assert.equal(evaluateShell(py, root).allowed, true);
+	assert.equal(evaluateShell(`node -e 'if (1 > 0) console.log(">", "x")'`, root).allowed, true);
+	assert.equal(evaluateShell(`echo ">" "src/a.js"`, root).allowed, true);
+	assert.equal(evaluateShell(`echo hi>src/a.js`, root).allowed, false);
+	assert.equal(evaluateShell(`python3 -c "print(1)" > src/out.txt`, root).allowed, false);
+	assert.equal(evaluateShell(`sleep 1 & rm src/a.js`, root).allowed, false);
+});

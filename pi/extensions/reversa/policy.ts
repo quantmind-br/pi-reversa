@@ -87,13 +87,28 @@ export function evaluateWrite(projectRoot: string, absPath: string): Verdict {
 // dd of=) are judged like tool writes, following `cd`. What a program or a
 // script writes on its own cannot be seen from the command line.
 
-function tokenize(segment: string): string[] {
-	const tokens: string[] = [];
-	for (const m of segment.matchAll(/(\d?>>?|<)|"((?:[^"\\]|\\.)*)"|'([^']*)'|((?:[^\s"'<>|;&]|\\.)+)/g)) {
-		if (m[1]) tokens.push(m[1]);
-		else tokens.push(m[2] ?? m[3] ?? m[4] ?? "");
+type Token = { text: string; op: boolean };
+
+// Quote-aware: separators and redirections count only outside quotes, so code
+// passed to `python -c "..."` or `node -e '...'` is one word, never a command.
+function tokenize(command: string): Token[] {
+	const tokens: Token[] = [];
+	const re = /(\n|;|&&|\|\||\|)|(\d?>>?|<)|"((?:[^"\\]|\\.)*)"|'([^']*)'|((?:[^\s"'<>|;&]|\\.)+)|(&)/g;
+	for (const m of command.matchAll(re)) {
+		if (m[1] || m[6]) tokens.push({ text: ";", op: true });
+		else if (m[2]) tokens.push({ text: m[2], op: true });
+		else tokens.push({ text: m[3] ?? m[4] ?? m[5] ?? "", op: false });
 	}
 	return tokens;
+}
+
+function segments(tokens: Token[]): Token[][] {
+	const out: Token[][] = [[]];
+	for (const t of tokens) {
+		if (t.op && t.text === ";") out.push([]);
+		else out[out.length - 1].push(t);
+	}
+	return out.filter((seg) => seg.length > 0);
 }
 
 const OPERAND_WRITERS = new Set(["rm", "rmdir", "unlink", "touch", "truncate", "mkdir", "shred"]);
@@ -110,11 +125,10 @@ export function shellWriteTargets(command: string, cwd: string): string[] {
 		.replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, "<<$2$3") // heredoc bodies are data
 		.replace(/\d*[<>]&(\d+|-)/g, " ") // fd duplication: 2>&1, >&2, <&0
 		.replace(/&>>?/g, " > ");
-	for (const segment of cleaned.split(/\n|;|&&|\|\||\|/)) {
-		const tokens = tokenize(segment.trim());
-		if (tokens.length === 0) continue;
-		for (let i = 0; i < tokens.length; i++) if (/^\d?>>?$/.test(tokens[i])) add(tokens[i + 1]);
-		const words = tokens.filter((t, i) => !/^\d?>>?$|^<$/.test(t) && !/^\d?>>?$|^<$/.test(tokens[i - 1] ?? ""));
+	for (const tokens of segments(tokenize(cleaned))) {
+		const isRedirect = (t: Token | undefined) => !!t?.op && /^\d?>>?$/.test(t.text);
+		for (let i = 0; i < tokens.length; i++) if (isRedirect(tokens[i]) && !tokens[i + 1]?.op) add(tokens[i + 1]?.text);
+		const words = tokens.filter((t, i) => !t.op && !tokens[i - 1]?.op).map((t) => t.text);
 		let k = 0;
 		while (k < words.length && /^(sudo|env|command|nohup|time|[A-Za-z_]\w*=.*)$/.test(words[k])) k++;
 		const cmd = words[k]?.split("/").pop();
