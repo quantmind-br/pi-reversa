@@ -55,6 +55,16 @@ The installer will:
 
 **Requirements:** Node.js 18+
 
+### With pi
+
+Reversa is also a [pi](https://pi.dev) package. Install it once and run everything from inside pi:
+
+```bash
+pi install npm:reversa
+```
+
+In the project, `/reversa-install` replaces `npx reversa install` and `/reversa` starts the discovery. Every agent has its own slash command, the CLI commands become `/reversa-status`, `/reversa-update`, `/reversa-add-engine`, `/reversa-uninstall` and `/reversa-export-diagrams`, and pi blocks the writes the legacy-edit policy forbids before they run. See [`pi/README.md`](pi/README.md).
+
 ---
 
 > [!IMPORTANT]
@@ -424,6 +434,7 @@ Every statement in the specs is marked with:
 | Roo Code | `.roorules` | `.agents/skills/reversa-*/` | `/reversa` |
 | GitHub Copilot | `.github/copilot-instructions.md` | `.agents/skills/reversa-*/` | `/reversa` |
 | Aider | `CONVENTIONS.md` | `.agents/skills/reversa-*/` | `reversa` |
+| Pi | `AGENTS.md` (CLI) or none ([pi package](pi/README.md)) | `.agents/skills/reversa-*/` (CLI) or the pi package | `/reversa` (pi package) or `reversa` |
 | Amazon Q Developer | `.amazonq/rules/reversa.md` | `.agents/skills/reversa-*/` | `/reversa` |
 
 ---
@@ -437,6 +448,8 @@ npx reversa update       # Update everything to the latest version (all agents)
 npx reversa add-engine   # Add support for a new engine
 npx reversa uninstall    # Remove Reversa from the project
 ```
+
+In pi, the same commands are `/reversa-install`, `/reversa-status`, `/reversa-update`, `/reversa-add-engine`, `/reversa-uninstall` and `/reversa-export-diagrams` ([pi package](pi/README.md)).
 
 The `update` command detects files you modified via SHA-256 and never overwrites customizations.
 The `uninstall` command removes only files created by Reversa — nothing from the legacy project is touched.

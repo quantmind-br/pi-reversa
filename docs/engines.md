@@ -21,6 +21,7 @@ Reversa works with the leading AI engines on the market. The installer automatic
 | **Roo Code** | `.roorules` | `.agents/skills/reversa-*/` | `/reversa` |
 | **GitHub Copilot** | `.github/copilot-instructions.md` | `.agents/skills/reversa-*/` | `/reversa` |
 | **Aider** | `CONVENTIONS.md` | `.agents/skills/reversa-*/` | `reversa` |
+| **Pi** | `AGENTS.md` (CLI) or none (pi package) | `.agents/skills/reversa-*/` (CLI) or the pi package | `/reversa` (pi package) or `reversa` |
 | **Amazon Q Developer** | `.amazonq/rules/reversa.md` | `.agents/skills/reversa-*/` | `/reversa` |
 
 ---
@@ -90,6 +91,15 @@ Uses `.github/copilot-instructions.md` as a custom instructions file, automatica
 ## Aider
 
 Coding agent for the terminal. The entry file `CONVENTIONS.md` at the root is passed via `--read CONVENTIONS.md` or configured in `.aider.conf.yml`. Like Codex and Opencode, activation is by name: `reversa`.
+
+---
+
+## Pi
+
+Terminal coding agent ([pi.dev](https://pi.dev)). Two routes:
+
+- **pi package (recommended):** `pi install npm:reversa`, then `/reversa-install` and `/reversa` inside the project. The package serves every agent as a pi skill with its own slash command, turns the `npx reversa` commands into pi commands (`/reversa-install`, `/reversa-status`, `/reversa-update`, `/reversa-add-engine`, `/reversa-uninstall`, `/reversa-export-diagrams`), blocks writes the legacy-edit policy forbids before they run, and adds the `reversa_ask` (interactive menu) and `reversa_subagent` (isolated sub-agents) tools the skills expect. Details in [`pi/README.md`](https://github.com/sandeco/reversa/blob/main/pi/README.md).
+- **CLI:** choose **Pi** in `npx reversa install`. The skills go to `.agents/skills/`, which pi reads natively, and `AGENTS.md` carries the rule. Activation is by name (`reversa`) or `/skill:reversa`, without the commands, tools and gate of the package.
 
 ---
 
