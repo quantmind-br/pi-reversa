@@ -23,6 +23,7 @@ import {
 	planUpdate,
 } from "./install.ts";
 import { packageVersion } from "./paths.ts";
+import { describeOutcome, enforceSnapshot, type Snapshot, takeSnapshot } from "./guard.ts";
 import { evaluateShell, evaluateWrite, mutatingToolPaths, normalizeToolPath } from "./policy.ts";
 import { listSkills, shortDescription } from "./skills.ts";
 import { describePolicy, findProjectRoot, folders, readPolicy, readState } from "./state.ts";
@@ -156,6 +157,8 @@ export default function reversa(pi: ExtensionAPI): void {
 		event.systemPromptOptions.sections.reversa = buildSection(ctx.cwd, [...skillNames], gateOn());
 	});
 
+	const shellSnapshots = new Map<string, { root: string; snap: Snapshot }>();
+
 	// Hard gate: the Claude Code PreToolUse hook, always on in pi.
 	pi.on("tool_call", (event, ctx) => {
 		if (!gateOn()) return;
@@ -163,7 +166,11 @@ export default function reversa(pi: ExtensionAPI): void {
 		if (!root) return;
 		if (isToolCallEventType("bash", event) || isToolCallEventType("powershell", event)) {
 			const verdict = evaluateShell(event.input.command, root, ctx.cwd);
-			return verdict.allowed ? undefined : { block: true, reason: verdict.reason };
+			if (!verdict.allowed) return { block: true, reason: verdict.reason };
+			try {
+				shellSnapshots.set(event.toolCallId, { root, snap: takeSnapshot(root) });
+			} catch {}
+			return;
 		}
 		const paths = mutatingToolPaths(event.toolName, event.input as Record<string, unknown>);
 		if (!paths) return;
@@ -171,6 +178,21 @@ export default function reversa(pi: ExtensionAPI): void {
 			const verdict = evaluateWrite(root, normalizeToolPath(p, ctx.cwd));
 			if (!verdict.allowed) return { block: true, reason: verdict.reason };
 		}
+	});
+
+	// After a shell command: undo what it wrote to protected files (scripts included).
+	pi.on("tool_result", (event) => {
+		const entry = shellSnapshots.get(event.toolCallId);
+		if (!entry) return;
+		shellSnapshots.delete(event.toolCallId);
+		let note: string | undefined;
+		try {
+			note = describeOutcome(enforceSnapshot(entry.root, entry.snap));
+		} catch (error) {
+			note = `[Reversa] Não foi possível conferir as escritas do comando: ${error instanceof Error ? error.message : String(error)}`;
+		}
+		if (!note) return;
+		return { content: [...event.content, { type: "text" as const, text: note }], isError: true };
 	});
 
 	// Bare activation for engines without slash commands: `reversa`, `reversa-forward args`.

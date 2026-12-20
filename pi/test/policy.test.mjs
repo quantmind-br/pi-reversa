@@ -1,7 +1,7 @@
 // Unit tests of the legacy-edit gate (pi/extensions/reversa/policy.ts).
 //   node --test pi/test/*.test.mjs   (Node 22.18+ / 23.6+ strips the TypeScript types)
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -128,4 +128,30 @@ test("read-only shell commands are never blocked", async () => {
 	assert.equal(evaluateShell("python3 -c \"open('.reversa/reversa-config.json','w').write('{}')\"", root).allowed, false);
 	assert.equal(evaluateShell("cat > src/a.js <<EOF\nx\nEOF", root).allowed, false);
 	assert.equal(evaluateShell("echo x &> src/a.js", root).allowed, false);
+});
+
+test("the shell guard undoes protected writes a script made", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const { takeSnapshot, enforceSnapshot } = await import("../extensions/reversa/guard.ts");
+	const g = (...a) => execFileSync("git", ["-C", root, ...a], { stdio: "ignore" });
+	config({ version: 1, allowLegacyEdits: false });
+	mkdirSync(join(root, "src"), { recursive: true });
+	writeFileSync(join(root, "src", "a.js"), "original\n");
+	writeFileSync(join(root, "src", "dirty.js"), "base\n");
+	g("init", "-q"); g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+	writeFileSync(join(root, "src", "dirty.js"), "user edit\n"); // the user's own pending change
+	const snap = takeSnapshot(root);
+	writeFileSync(join(root, "src", "a.js"), "by a script\n");
+	writeFileSync(join(root, "src", "dirty.js"), "by a script\n");
+	writeFileSync(join(root, "src", "new.js"), "new\n");
+	mkdirSync(join(root, "specs_out"), { recursive: true });
+	writeFileSync(join(root, "specs_out", "ok.md"), "allowed\n");
+	const out = enforceSnapshot(root, snap);
+	assert.equal(readFileSync(join(root, "src", "a.js"), "utf8"), "original\n");
+	assert.equal(readFileSync(join(root, "src", "dirty.js"), "utf8"), "user edit\n");
+	assert.equal(existsSync(join(root, "src", "new.js")), false);
+	assert.equal(readFileSync(join(root, "specs_out", "ok.md"), "utf8"), "allowed\n");
+	assert.deepEqual(out.removed, ["src/new.js"]);
+	assert.deepEqual(out.restored.sort(), ["src/a.js", "src/dirty.js"]);
+	rmSync(join(root, ".git"), { recursive: true, force: true });
 });

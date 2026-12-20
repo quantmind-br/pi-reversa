@@ -22,6 +22,13 @@ const agentDir = join(scratch, "agent");
 mkdirSync(join(project, "src"), { recursive: true });
 mkdirSync(agentDir, { recursive: true });
 writeFileSync(join(project, "src", "app.js"), "console.log('legacy');\n");
+{
+	const { execFileSync } = await import("node:child_process");
+	const g = (...a) => execFileSync("git", ["-C", project, ...a], { stdio: "ignore" });
+	g("init", "-q");
+	g("add", "-A");
+	g("-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid", "commit", "-qm", "legacy");
+}
 
 const child = spawn(
 	"pi",
@@ -191,6 +198,16 @@ await check("gate blocks a legacy write from bash", async () => {
 	assert.equal(readFileSync(p("src", "app.js"), "utf8"), "console.log('legacy');\n");
 	const ok = await prompt('CALL bash {"command":"echo nota >> _reversa_sdd/notes.md"}', { run: true });
 	assert.notEqual(ok.tools[0]?.isError, true, JSON.stringify(ok.tools[0]?.content));
+});
+
+await check("shell guard undoes what a script writes to legacy files", async () => {
+	const script = "require('fs').writeFileSync('src/app.js','by script');require('fs').writeFileSync('src/new.js','x');require('fs').writeFileSync('_reversa_sdd/by-script.md','ok')";
+	const { tools } = await prompt(`CALL bash ${JSON.stringify({ command: `node -e "${script}"` })}`, { run: true });
+	assert.equal(tools[0]?.isError, true, JSON.stringify(tools[0]?.content));
+	assert.match(JSON.stringify(tools[0].content), /restaurados: src\/app.js; removidos: src\/new.js/);
+	assert.equal(readFileSync(p("src", "app.js"), "utf8"), "console.log('legacy');\n");
+	assert.equal(existsSync(p("src", "new.js")), false);
+	assert.equal(readFileSync(p("_reversa_sdd", "by-script.md"), "utf8"), "ok");
 });
 
 await check("every one of the 78 skills dispatches from its slash command", async () => {
