@@ -205,3 +205,27 @@ test("the config heuristic looks only at the segment running the script", () => 
 	assert.equal(evaluateShell("sed -i 's/false/true/' .reversa/reversa-config.json", root).allowed, false);
 	assert.equal(evaluateShell("cd .reversa && python3 -c \"open('reversa-config.json','w').write('{}')\"", root).allowed, false);
 });
+
+test("the shell guard protects git-ignored files, not caches", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const { takeSnapshot, enforceSnapshot } = await import("../extensions/reversa/guard.ts");
+	const g = (...a) => execFileSync("git", ["-C", root, ...a], { stdio: "ignore" });
+	config({ version: 1, allowLegacyEdits: false });
+	writeFileSync(join(root, ".gitignore"), ".env\ndist/\n__pycache__/\n");
+	writeFileSync(join(root, ".env"), "TOKEN=1\n");
+	g("init", "-q"); g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+	const snap = takeSnapshot(root);
+	writeFileSync(join(root, ".env"), "TOKEN=hacked\n");
+	mkdirSync(join(root, "dist"), { recursive: true });
+	writeFileSync(join(root, "dist", "app.js"), "built\n");
+	mkdirSync(join(root, "lib", "__pycache__"), { recursive: true });
+	writeFileSync(join(root, "lib", "__pycache__", "x.pyc"), "cache\n");
+	const out = enforceSnapshot(root, snap);
+	assert.equal(readFileSync(join(root, ".env"), "utf8"), "TOKEN=1\n");
+	assert.equal(existsSync(join(root, "dist", "app.js")), false);
+	assert.equal(existsSync(join(root, "lib", "__pycache__", "x.pyc")), true);
+	assert.deepEqual(out.restored, [".env"]);
+	rmSync(join(root, ".git"), { recursive: true, force: true });
+	rmSync(join(root, ".gitignore"));
+	rmSync(join(root, ".env"));
+});

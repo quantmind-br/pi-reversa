@@ -20,7 +20,8 @@ const MAX_WALK_FILES = 20000;
 const MAX_WALK_COPY_BYTES = 64 * 1024 * 1024;
 const SKIP_DIRS = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", "dist", "build", "target", ".next"]);
 
-type GitSnapshot = { kind: "git"; top: string; dirty: Map<string, Buffer | null> };
+// Per file: its bytes, or a size:mtime signature when over the copy budget, or null if absent.
+type GitSnapshot = { kind: "git"; top: string; dirty: Map<string, Buffer | string | null> };
 type WalkSnapshot = { kind: "walk"; files: Map<string, string>; copies: Map<string, Buffer> | undefined };
 export type Snapshot = GitSnapshot | WalkSnapshot;
 
@@ -39,10 +40,11 @@ function git(top: string, args: string[]): string {
 	return execFileSync("git", ["-C", top, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
 }
 
-// Paths (relative to the work tree top) with any change against HEAD.
+// Paths (relative to the work tree top) with any change against HEAD, plus
+// git-ignored files ("!!"): those are protected too, from the pre-command copy.
 function dirtyPaths(top: string): Map<string, string> {
 	const out = new Map<string, string>();
-	const fields = git(top, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"]).split("\0");
+	const fields = git(top, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching", "--no-renames"]).split("\0");
 	for (const entry of fields) if (entry.length > 3) out.set(entry.slice(3), entry.slice(0, 2));
 	return out;
 }
@@ -100,13 +102,18 @@ export function takeSnapshot(root: string): Snapshot {
 		const files = walk(root);
 		return { kind: "walk", files, copies: copyAll(files) };
 	}
-	const dirty = new Map<string, Buffer | null>();
+	const dirty = new Map<string, Buffer | string | null>();
+	let budget = MAX_WALK_COPY_BYTES;
 	for (const rel of dirtyPaths(top).keys()) {
 		const abs = join(top, rel);
-		if (!forbidden(root, abs)) continue;
+		if (!forbidden(root, abs) || isCache(rel)) continue;
 		try {
 			const s = statSync(abs);
-			dirty.set(rel, s.isFile() && s.size <= MAX_BACKUP_BYTES ? readFileSync(abs) : null);
+			if (!s.isFile()) continue;
+			if (s.size <= MAX_BACKUP_BYTES && s.size <= budget) {
+				dirty.set(rel, readFileSync(abs));
+				budget -= s.size;
+			} else dirty.set(rel, `${s.size}:${s.mtimeMs}`);
 		} catch {
 			dirty.set(rel, null); // already deleted
 		}
@@ -149,14 +156,23 @@ export function enforceSnapshot(root: string, snap: Snapshot): GuardOutcome {
 		const abs = join(top, rel);
 		if (!forbidden(root, abs) || isCache(rel)) continue;
 		if (!snap.dirty.has(rel)) {
-			if (status === "??") {
+			if (status === "??" || status === "!!") {
 				rmSync(abs, { force: true, recursive: true });
 				outcome.removed.push(show(abs));
 			} else toCheckout.push(rel);
 			continue;
 		}
 		const before = snap.dirty.get(rel);
-		if (before === null || before === undefined) continue; // deleted or too large before; nothing to compare
+		if (before === null || before === undefined) continue; // absent before: a new status would show
+		if (typeof before === "string") {
+			let now = "";
+			try {
+				const st = statSync(abs);
+				now = `${st.size}:${st.mtimeMs}`;
+			} catch {}
+			if (now !== before) outcome.unrecoverable.push(show(abs));
+			continue;
+		}
 		if (!sameContent(abs, before)) {
 			mkdirSync(dirname(abs), { recursive: true });
 			writeFileSync(abs, before);
@@ -166,7 +182,7 @@ export function enforceSnapshot(root: string, snap: Snapshot): GuardOutcome {
 	// A dirty-before file the command deleted no longer shows a new status; put it back.
 	for (const [rel, before] of snap.dirty) {
 		const abs = join(top, rel);
-		if (before && !existsSync(abs)) {
+		if (before instanceof Buffer && !existsSync(abs)) {
 			mkdirSync(dirname(abs), { recursive: true });
 			writeFileSync(abs, before);
 			outcome.restored.push(show(abs));
@@ -183,7 +199,7 @@ export function describeOutcome(o: GuardOutcome): string | undefined {
 	const parts: string[] = [];
 	if (o.restored.length) parts.push(`restaurados: ${o.restored.join(", ")}`);
 	if (o.removed.length) parts.push(`removidos: ${o.removed.join(", ")}`);
-	if (o.unrecoverable.length) parts.push(`alterados e NÃO restaurados (projeto fora do git e grande demais para copiar): ${o.unrecoverable.join(", ")}`);
+	if (o.unrecoverable.length) parts.push(`alterados e NÃO restaurados (grandes demais para a cópia prévia): ${o.unrecoverable.join(", ")}`);
 	if (!parts.length) return undefined;
 	return `[Reversa] O comando alterou arquivos que a política de .reversa/reversa-config.json protege; ${parts.join("; ")}. Escritas fora das pastas do Reversa (e de allowedPaths, quando liberadas) são decisão do usuário: não tente outra via.`;
 }

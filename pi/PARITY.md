@@ -33,6 +33,6 @@ Bugs found by these runs and fixed:
 
 ## Known limits
 
-- The shell guard does not cover git-ignored files or caches (`__pycache__`, `node_modules`).
-- Outside git, the guard restores files only while the protected files fit in 64 MiB; past that it reports them.
+- The shell guard leaves caches alone (`__pycache__`, `node_modules`, `.venv`, ...). Git-ignored files are protected from a copy taken before each command.
+- The pre-command copy holds up to 64 MiB (8 MiB per file). A larger file that a command changes is reported, not restored.
 - Without a UI (`pi -p`, JSON mode), `reversa_ask` tells the model to ask in the chat with a numbered menu.
