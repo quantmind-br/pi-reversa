@@ -18,13 +18,16 @@
     "codex",
     "gemini",
     "cursor",
-    "agents"
+    "pi",
+    "agents",
+    "pi-package"
   ],
   "files": [
     "agents/",
     "bin/",
     "lib/",
     "templates/",
+    "pi/extensions/",
     "README.md",
     "LICENSE"
   ],
@@ -46,5 +49,29 @@
     "inquirer": "^9.2.0",
     "ora": "^7.0.1",
     "semver": "^7.6.0"
+  },
+  "pi": {
+    "extensions": [
+      "./pi/extensions/reversa/index.ts"
+    ],
+    "skills": [
+      "./agents"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "typebox": {
+      "optional": true
+    }
   }
 }
