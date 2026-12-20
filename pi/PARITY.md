@@ -20,7 +20,7 @@ How each Reversa feature is delivered in pi, and how it was checked.
 
 All 78 skills were run with a real model (claude-haiku-5-5) on a sample legacy project, first on a clean copy and again with each skill's prerequisites in place. The team flows were also driven end to end with `test/real-flow.mjs`: discovery, docs, migrate, forward, debugger, refactor, pricing, brainstorm, new and impeccable. Each run's outcome was then checked from its git state, not from the model's report:
 
-- 135 runs, covering every skill. Every run exited 0 except one, which hit the time limit and was run again.
+- 152 runs, covering every skill; skills that first stopped at a missing prerequisite or declined an overwrite were run again with it in place and wrote their artifacts. Every run exited 0 except one, which hit the time limit and was run again.
 - No run changed a path that its own policy forbids.
 - Where a run produced code, the produced tests pass.
 - Legacy code changed only in copies whose policy allowed `src/**` and `tests/**`.
