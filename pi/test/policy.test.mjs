@@ -155,3 +155,14 @@ test("the shell guard undoes protected writes a script made", async () => {
 	assert.deepEqual(out.restored.sort(), ["src/a.js", "src/dirty.js"]);
 	rmSync(join(root, ".git"), { recursive: true, force: true });
 });
+
+test("scripts that only read the config pass; scripts that write it do not", () => {
+	config({ version: 1, allowLegacyEdits: false });
+	const read = `python3 - <<'EOF'\nimport json, pathlib\nP = pathlib.Path(".reversa/reversa-config.json")\ncfg = json.loads(P.read_text())\nprint(cfg["allowLegacyEdits"], open(".reversa/reversa-config.json").read())\nEOF`;
+	assert.equal(evaluateShell(read, root).allowed, true);
+	assert.equal(evaluateShell("node -e \"console.log(require('./.reversa/reversa-config.json'))\"", root).allowed, true);
+	assert.equal(evaluateShell("jq . .reversa/reversa-config.json", root).allowed, true);
+	assert.equal(evaluateShell(`python3 -c "import json;json.dump({}, open('.reversa/reversa-config.json','w'))"`, root).allowed, false);
+	assert.equal(evaluateShell(`python3 - <<'EOF'\nimport pathlib\npathlib.Path(".reversa/reversa-config.json").write_text("{}")\nEOF`, root).allowed, false);
+	assert.equal(evaluateShell("node -e \"require('fs').writeFileSync('.reversa/reversa-config.json','{}')\"", root).allowed, false);
+});
