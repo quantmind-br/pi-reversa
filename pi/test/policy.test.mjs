@@ -166,3 +166,23 @@ test("scripts that only read the config pass; scripts that write it do not", () 
 	assert.equal(evaluateShell(`python3 - <<'EOF'\nimport pathlib\npathlib.Path(".reversa/reversa-config.json").write_text("{}")\nEOF`, root).allowed, false);
 	assert.equal(evaluateShell("node -e \"require('fs').writeFileSync('.reversa/reversa-config.json','{}')\"", root).allowed, false);
 });
+
+test("outside git the shell guard restores from its own copy", async () => {
+	const { takeSnapshot, enforceSnapshot } = await import("../extensions/reversa/guard.ts");
+	config({ version: 1, allowLegacyEdits: false });
+	mkdirSync(join(root, "lib"), { recursive: true });
+	writeFileSync(join(root, "lib", "keep.js"), "original\n");
+	writeFileSync(join(root, "lib", "gone.js"), "will be deleted\n");
+	const snap = takeSnapshot(root);
+	assert.equal(snap.kind, "walk");
+	writeFileSync(join(root, "lib", "keep.js"), "by a script, longer\n");
+	rmSync(join(root, "lib", "gone.js"));
+	writeFileSync(join(root, "lib", "new.js"), "new\n");
+	writeFileSync(join(root, "specs_out", "fine.md"), "allowed\n");
+	const out = enforceSnapshot(root, snap);
+	assert.equal(readFileSync(join(root, "lib", "keep.js"), "utf8"), "original\n");
+	assert.equal(readFileSync(join(root, "lib", "gone.js"), "utf8"), "will be deleted\n");
+	assert.equal(existsSync(join(root, "lib", "new.js")), false);
+	assert.equal(readFileSync(join(root, "specs_out", "fine.md"), "utf8"), "allowed\n");
+	assert.deepEqual(out.unrecoverable, []);
+});
