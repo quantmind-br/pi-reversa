@@ -22,7 +22,7 @@ import {
 	planUninstall,
 	planUpdate,
 } from "./install.ts";
-import { packageVersion } from "./paths.ts";
+import { packageName, packageVersion } from "./paths.ts";
 import { describeOutcome, enforceSnapshot, type Snapshot, takeSnapshot } from "./guard.ts";
 import { evaluateShell, evaluateWrite, mutatingToolPaths, normalizeToolPath } from "./policy.ts";
 import { listSkills, shortDescription } from "./skills.ts";
@@ -416,7 +416,7 @@ export default function reversa(pi: ExtensionAPI): void {
 			const lines: string[] = [];
 			let latest: string | undefined;
 			try {
-				const res = await fetch("https://registry.npmjs.org/reversa/latest", { signal: AbortSignal.timeout(5000) });
+				const res = await fetch(`https://registry.npmjs.org/${packageName()}/latest`, { signal: AbortSignal.timeout(5000) });
 				if (res.ok) latest = ((await res.json()) as { version?: string }).version;
 			} catch {
 				/* offline */

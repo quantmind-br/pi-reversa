@@ -22,6 +22,14 @@ export function packageVersion(): string {
 	}
 }
 
+export function packageName(): string {
+	try {
+		return readJsonSafe<{ name?: string }>(join(PACKAGE_ROOT, "package.json")).name ?? "reversa";
+	} catch {
+		return "reversa";
+	}
+}
+
 export function toPosix(p: string): string {
 	return p.replace(/\\/g, "/");
 }
